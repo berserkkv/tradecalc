@@ -1,0 +1,2523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Trade Return &amp; Leverage Calculator</title>
+  <style>
+    /* =====================================================================
+       DESIGN TOKENS — Binance Futures Dark Analytics Palette
+       Zero external dependencies, system UI stack, tabular numbers
+       ===================================================================== */
+    :root {
+      --bg: #0B0E11;
+      --bg-card: #181A20;
+      --bg-elevated: #1E2329;
+      --bg-input: #0F1216;
+      --border: #2B3139;
+      --border-strong: #3B434E;
+      --text: #EAECEF;
+      --text-muted: #848E9C;
+      --text-dim: #5E6673;
+      --gold: #F0B90B;
+      --gold-dim: rgba(240, 185, 11, 0.14);
+      --gold-border: rgba(240, 185, 11, 0.42);
+      --green: #0ECB81;
+      --green-dim: rgba(14, 203, 129, 0.14);
+      --green-border: rgba(14, 203, 129, 0.4);
+      --red: #F6465D;
+      --red-dim: rgba(246, 70, 93, 0.14);
+      --red-border: rgba(246, 70, 93, 0.42);
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 14px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html {
+      font-size: 16px;
+      background-color: var(--bg);
+      color: var(--text);
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      min-height: 100vh;
+      overflow-x: hidden;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: calc(2.5rem + env(safe-area-inset-bottom));
+      padding-left: env(safe-area-inset-left);
+      padding-right: env(safe-area-inset-right);
+    }
+
+    .num {
+      font-variant-numeric: tabular-nums;
+      font-family: var(--font-sans);
+    }
+    .mono {
+      font-variant-numeric: tabular-nums;
+      font-family: var(--font-mono);
+    }
+    .gain { color: var(--green); }
+    .loss { color: var(--red); }
+    .gold { color: var(--gold); }
+    .muted { color: var(--text-muted); }
+
+    /* =====================================================================
+       LAYOUT SHELL (Mobile-first stacked -> Desktop 2-column dashboard)
+       ===================================================================== */
+    .app-wrap {
+      width: 100%;
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 0.75rem 0.75rem 1.5rem;
+    }
+
+    @media (min-width: 768px) {
+      .app-wrap {
+        padding: 1.25rem 1.5rem 2rem;
+      }
+    }
+
+    /* Compact sticky-optional mobile header */
+    .app-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.5rem 0 0.9rem;
+      margin-bottom: 0.85rem;
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: var(--gold-dim);
+      border: 1px solid var(--gold-border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .brand-text h1 {
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      color: var(--text);
+      line-height: 1.2;
+    }
+
+    @media (min-width: 640px) {
+      .brand-text h1 { font-size: 1.22rem; }
+    }
+
+    .brand-text p {
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      margin-top: 0.1rem;
+    }
+
+    .fee-pill-header {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.34rem 0.68rem;
+      border-radius: 999px;
+      background: var(--gold-dim);
+      border: 1px solid var(--gold-border);
+      color: var(--gold);
+      font-size: 0.73rem;
+      font-weight: 600;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .fee-pill-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--gold);
+      flex-shrink: 0;
+    }
+
+    /* Main Grid */
+    .workspace {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 0.9rem;
+      align-items: start;
+    }
+
+    @media (min-width: 1024px) {
+      .workspace {
+        grid-template-columns: 390px minmax(0, 1fr);
+        gap: 1.15rem;
+      }
+    }
+
+    /* Cards */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 0.95rem;
+      min-width: 0;
+    }
+
+    @media (min-width: 768px) {
+      .card { padding: 1.15rem; }
+    }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.6rem;
+      margin-bottom: 0.85rem;
+      flex-wrap: wrap;
+    }
+
+    .card-title {
+      font-size: 0.76rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.055em;
+      color: var(--text-muted);
+    }
+
+    .stack {
+      display: flex;
+      flex-direction: column;
+      gap: 0.95rem;
+      min-width: 0;
+    }
+
+    .divider {
+      height: 1px;
+      background: var(--border);
+      width: 100%;
+    }
+
+    /* =====================================================================
+       FORM CONTROLS — 16px minimum font-size prevents iOS Safari auto-zoom
+       min-height: 44px on mobile for comfortable thumb targets
+       ===================================================================== */
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 0.42rem;
+    }
+
+    .field-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    label.field-label {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .hint {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+    .hint.ok { color: var(--green); }
+    .hint.warn { color: var(--gold); }
+    .hint.err { color: var(--red); }
+
+    .input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      width: 100%;
+    }
+
+    .input-prefix, .input-suffix {
+      position: absolute;
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      pointer-events: none;
+      font-variant-numeric: tabular-nums;
+    }
+    .input-prefix { left: 0.75rem; }
+    .input-suffix { right: 0.75rem; }
+
+    input[type="text"],
+    input[type="number"],
+    textarea,
+    select {
+      width: 100%;
+      font-family: var(--font-sans);
+      font-size: 16px; /* Prevents iOS zoom */
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 0.6rem 0.75rem;
+      min-height: 44px;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    input.has-prefix { padding-left: 1.65rem; }
+    input.has-suffix { padding-right: 2.05rem; }
+
+    input:focus,
+    textarea:focus,
+    select:focus {
+      border-color: var(--gold);
+      box-shadow: 0 0 0 2px rgba(240, 185, 11, 0.2);
+    }
+
+    input::placeholder,
+    textarea::placeholder {
+      color: var(--text-dim);
+    }
+
+    textarea {
+      resize: vertical;
+      min-height: 74px;
+      line-height: 1.45;
+    }
+
+    /* Buttons & Chips */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.35rem;
+      min-height: 44px;
+      padding: 0.5rem 0.85rem;
+      font-family: var(--font-sans);
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      user-select: none;
+      white-space: nowrap;
+      transition: background 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
+    }
+
+    @media (min-width: 768px) {
+      .btn-compact {
+        min-height: 36px;
+        padding: 0.38rem 0.72rem;
+        font-size: 0.78rem;
+      }
+    }
+
+    .btn:hover:not(:disabled) {
+      background: #282E36;
+      border-color: var(--border-strong);
+    }
+
+    .btn:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+
+    .btn:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    .btn-gold {
+      background: var(--gold-dim);
+      border-color: var(--gold-border);
+      color: var(--gold);
+    }
+    .btn-gold:hover:not(:disabled) {
+      background: rgba(240, 185, 11, 0.24);
+      border-color: var(--gold);
+    }
+
+    .btn-green {
+      background: var(--green-dim);
+      border-color: var(--green-border);
+      color: var(--green);
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      background: var(--red-dim);
+      border-color: var(--red-border);
+      color: var(--red);
+    }
+
+    /* Quick Add Single Trade Row (Mobile Thumb Ergonomics) */
+    .quick-add-row {
+      display: grid;
+      grid-template-columns: 56px 1fr auto;
+      gap: 0.45rem;
+      align-items: stretch;
+    }
+
+    .sign-toggle {
+      min-height: 44px;
+      border-radius: var(--radius-sm);
+      font-size: 1.25rem;
+      font-weight: 800;
+      border: 1px solid var(--green-border);
+      background: var(--green-dim);
+      color: var(--green);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+      transition: all 0.12s ease;
+    }
+
+    .sign-toggle.negative {
+      border-color: var(--red-border);
+      background: var(--red-dim);
+      color: var(--red);
+    }
+
+    .sign-toggle:active { transform: scale(0.96); }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.42rem;
+    }
+
+    .btn-row .btn {
+      flex: 1 1 auto;
+    }
+
+    /* Interactive Trade Chips Strip */
+    .trade-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.38rem;
+      max-height: 132px;
+      overflow-y: auto;
+      padding: 0.15rem 0;
+    }
+
+    .trade-chips:empty {
+      display: none;
+    }
+
+    .trade-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.32rem;
+      padding: 0.3rem 0.4rem 0.3rem 0.55rem;
+      border-radius: 6px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      color: var(--text);
+    }
+
+    .trade-chip.win {
+      border-color: var(--green-border);
+      background: var(--green-dim);
+      color: var(--green);
+    }
+
+    .trade-chip.loss {
+      border-color: var(--red-border);
+      background: var(--red-dim);
+      color: var(--red);
+    }
+
+    .trade-chip .idx {
+      color: var(--text-muted);
+      font-weight: 500;
+      font-size: 0.68rem;
+    }
+
+    .trade-chip button {
+      background: transparent;
+      border: none;
+      color: inherit;
+      opacity: 0.78;
+      font-size: 1rem;
+      line-height: 1;
+      padding: 0.08rem 0.28rem;
+      cursor: pointer;
+      border-radius: 4px;
+    }
+
+    .trade-chip button:hover {
+      opacity: 1;
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    /* Leverage Chips */
+    .pill-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+    }
+
+    .lev-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.34rem;
+      min-height: 38px;
+      padding: 0.3rem 0.65rem;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-muted);
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      user-select: none;
+      transition: all 0.12s ease;
+    }
+
+    .lev-chip.active {
+      color: var(--text);
+      background: var(--bg-elevated);
+      border-color: var(--chip-color, var(--gold));
+      box-shadow: 0 0 0 1px var(--chip-color, var(--gold));
+    }
+
+    .lev-chip .lev-remove {
+      margin-left: 0.15rem;
+      color: var(--text-muted);
+      font-size: 0.95rem;
+      line-height: 1;
+      padding: 0 0.1rem;
+    }
+    .lev-chip .lev-remove:hover { color: var(--red); }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .custom-lev-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 0.45rem;
+    }
+
+    /* Segmented Toggle */
+    .segmented {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 3px;
+      gap: 3px;
+    }
+
+    .seg-btn {
+      min-height: 38px;
+      padding: 0.35rem 0.6rem;
+      font-family: var(--font-sans);
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: transparent;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.12s ease;
+      white-space: nowrap;
+    }
+
+    .seg-btn.active {
+      background: var(--bg-elevated);
+      color: var(--text);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    }
+
+    /* Binance Fee Presets */
+    .fee-presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.38rem;
+    }
+
+    .fee-chip {
+      min-height: 38px;
+      padding: 0.35rem 0.62rem;
+      border-radius: 7px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      user-select: none;
+      transition: all 0.12s ease;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .fee-chip:hover {
+      color: var(--text);
+      border-color: var(--border-strong);
+    }
+
+    .fee-chip.active {
+      color: var(--gold);
+      background: var(--gold-dim);
+      border-color: var(--gold-border);
+    }
+
+    .fee-inputs-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.55rem;
+    }
+
+    .fee-note {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      line-height: 1.48;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--gold);
+      border-radius: var(--radius-sm);
+      padding: 0.55rem 0.7rem;
+    }
+
+    .default-fee-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      font-size: 0.69rem;
+      font-weight: 700;
+      color: var(--gold);
+      background: var(--gold-dim);
+      border: 1px solid var(--gold-border);
+      border-radius: 999px;
+      padding: 0.16rem 0.5rem;
+    }
+
+    /* =====================================================================
+       RIGHT ANALYTICS: KPI STRIP
+       ===================================================================== */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 0.6rem;
+    }
+
+    @media (min-width: 640px) {
+      .kpi-grid { grid-template-columns: repeat(4, 1fr); }
+    }
+
+    .kpi-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 0.75rem 0.85rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+      min-width: 0;
+    }
+
+    .kpi-label {
+      font-size: 0.68rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.045em;
+      color: var(--text-muted);
+    }
+
+    .kpi-val {
+      font-size: 1.12rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .kpi-sub {
+      font-size: 0.71rem;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Sequence Risk Bar */
+    .seq-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.38rem;
+      align-items: center;
+    }
+
+    .seq-btn {
+      min-height: 36px;
+      padding: 0.3rem 0.65rem;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      transition: all 0.12s ease;
+    }
+    .seq-btn:hover:not(:disabled) {
+      color: var(--text);
+      border-color: var(--border-strong);
+    }
+    .seq-btn.active {
+      color: var(--gold);
+      background: var(--gold-dim);
+      border-color: var(--gold-border);
+    }
+    .seq-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    /* =====================================================================
+       EMPTY STATE
+       ===================================================================== */
+    .empty-state {
+      text-align: center;
+      padding: 2.2rem 1.2rem;
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-md);
+      background: var(--bg-input);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.65rem;
+    }
+
+    .empty-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: var(--gold-dim);
+      border: 1px solid var(--gold-border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .empty-state h3 {
+      font-size: 0.96rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .empty-state p {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      max-width: 400px;
+      line-height: 1.5;
+    }
+
+    /* =====================================================================
+       EQUITY CURVE CHART
+       ===================================================================== */
+    .legend-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.38rem;
+      margin-bottom: 0.65rem;
+    }
+
+    .legend-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      min-height: 32px;
+      padding: 0.2rem 0.56rem;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .legend-pill.hidden-line {
+      opacity: 0.38;
+      text-decoration: line-through;
+    }
+
+    .chart-box {
+      position: relative;
+      width: 100%;
+      height: 270px;
+      touch-action: pan-y; /* Allows vertical scroll without hijacking */
+    }
+
+    @media (min-width: 768px) {
+      .chart-box { height: 320px; }
+    }
+
+    canvas#equityCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: crosshair;
+    }
+
+    .chart-tooltip {
+      position: absolute;
+      pointer-events: none;
+      background: rgba(11, 14, 17, 0.96);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 0.55rem 0.7rem;
+      font-size: 0.74rem;
+      min-width: 168px;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
+      z-index: 15;
+      opacity: 0;
+      transition: opacity 0.08s ease;
+    }
+
+    .chart-tooltip.show { opacity: 1; }
+
+    .tt-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.6rem;
+      padding-bottom: 0.32rem;
+      margin-bottom: 0.32rem;
+      border-bottom: 1px solid var(--border);
+      font-weight: 700;
+    }
+
+    .tt-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      margin-top: 0.2rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* =====================================================================
+       SUMMARY CARDS (Mobile-friendly) & SWIPEABLE TABLES
+       ===================================================================== */
+    .summary-cards-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 0.65rem;
+    }
+
+    @media (min-width: 520px) {
+      .summary-cards-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    @media (min-width: 1200px) {
+      .summary-cards-grid {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+
+    .sum-card {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--accent, var(--gold));
+      border-radius: var(--radius-md);
+      padding: 0.85rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    .sum-card.liq {
+      border-color: var(--red-border);
+      border-top-color: var(--red);
+      background: linear-gradient(180deg, rgba(246, 70, 93, 0.08), var(--bg-input) 55%);
+    }
+
+    .sum-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+
+    .lev-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.38rem;
+      font-size: 0.84rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .pct-pill {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 0.16rem 0.45rem;
+      border-radius: 5px;
+      font-variant-numeric: tabular-nums;
+    }
+    .pct-pill.gain { background: var(--green-dim); color: var(--green); }
+    .pct-pill.loss { background: var(--red-dim); color: var(--red); }
+
+    .sum-bal {
+      font-size: 1.38rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sum-sub {
+      font-size: 0.76rem;
+      font-weight: 600;
+      margin-top: -0.32rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sum-metrics {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.4rem 0.6rem;
+      padding-top: 0.5rem;
+      border-top: 1px solid var(--border);
+      font-size: 0.72rem;
+    }
+
+    .sm-item {
+      display: flex;
+      flex-direction: column;
+      gap: 0.06rem;
+    }
+    .sm-k { color: var(--text-muted); font-size: 0.67rem; }
+    .sm-v { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); }
+
+    /* Horizontally Scrollable Table with Sticky First Column */
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--bg-input);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.78rem;
+      font-variant-numeric: tabular-nums;
+      min-width: 560px;
+    }
+
+    thead th {
+      background: var(--bg-elevated);
+      color: var(--text-muted);
+      font-size: 0.69rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 0.62rem 0.7rem;
+      text-align: right;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    tbody td, tfoot td {
+      padding: 0.58rem 0.7rem;
+      text-align: right;
+      border-bottom: 1px solid rgba(43, 49, 57, 0.7);
+      white-space: nowrap;
+    }
+
+    thead th:first-child,
+    tbody td:first-child,
+    tfoot td:first-child {
+      position: sticky;
+      left: 0;
+      z-index: 2;
+      text-align: left;
+      background: var(--bg-elevated);
+      border-right: 1px solid var(--border);
+      font-weight: 700;
+    }
+
+    tbody tr:nth-child(even) td:not(:first-child) {
+      background: rgba(24, 26, 32, 0.35);
+    }
+
+    tbody td.liq-cell {
+      background: rgba(246, 70, 93, 0.14) !important;
+      color: var(--red);
+      font-weight: 700;
+    }
+
+    tfoot td {
+      background: var(--bg-elevated);
+      border-top: 2px solid var(--border);
+      border-bottom: none;
+      font-weight: 700;
+    }
+
+    .liq-badge {
+      display: inline-block;
+      margin-left: 0.28rem;
+      padding: 0.06rem 0.32rem;
+      border-radius: 4px;
+      font-size: 0.62rem;
+      font-weight: 800;
+      background: var(--red);
+      color: #fff;
+      vertical-align: middle;
+    }
+
+    .detail-controls {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    .detail-select {
+      width: auto !important;
+      min-width: 110px;
+      min-height: 38px !important;
+      padding: 0.32rem 0.65rem !important;
+      font-size: 0.85rem !important;
+      font-weight: 600;
+    }
+
+    .hidden { display: none !important; }
+
+    /* Export bar */
+    .export-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .footnote {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: calc(1.1rem + env(safe-area-inset-bottom));
+      transform: translateX(-50%) translateY(14px);
+      background: var(--bg-elevated);
+      border: 1px solid var(--gold-border);
+      color: var(--text);
+      padding: 0.58rem 1rem;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.2s ease;
+      z-index: 99;
+      white-space: nowrap;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div class="app-wrap">
+    <!-- HEADER -->
+    <header class="app-header">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#F0B90B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>
+            <polyline points="16 7 22 7 22 13"></polyline>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1>Trade Return &amp; Leverage Calculator</h1>
+          <p>Compounded returns, notional fees &amp; liquidation analyzer</p>
+        </div>
+      </div>
+      <span class="fee-pill-header" id="headerFeeBadge">
+        <span class="fee-pill-dot"></span>
+        <span id="headerFeeText">Maker 0.02%</span>
+      </span>
+    </header>
+
+    <!-- WORKSPACE -->
+    <main class="workspace">
+      <!-- LEFT PANEL: INPUTS & SETTINGS -->
+      <aside class="card stack">
+        <div class="card-head" style="margin-bottom:0;">
+          <span class="card-title">Trade Parameters</span>
+          <span class="default-fee-badge">Default: Binance Maker 0.02%</span>
+        </div>
+
+        <!-- Starting Capital -->
+        <div class="field">
+          <div class="field-top">
+            <label class="field-label" for="startCapital">Starting Capital</label>
+            <span class="hint" id="capitalHint">USD / USDT</span>
+          </div>
+          <div class="input-wrap">
+            <span class="input-prefix">$</span>
+            <input type="number" id="startCapital" class="has-prefix" inputmode="decimal" value="100" min="0" step="any" placeholder="100" />
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <!-- Trade Returns Input (Mobile Thumb-Friendly) -->
+        <div class="field">
+          <div class="field-top">
+            <label class="field-label" for="tradeReturns">Trade Returns (%)</label>
+            <span class="hint" id="parseStatus">0 trades</span>
+          </div>
+
+          <!-- Quick Add Single Trade Row -->
+          <div class="quick-add-row">
+            <button type="button" id="signToggle" class="sign-toggle" aria-label="Toggle positive or negative trade">+</button>
+            <div class="input-wrap">
+              <input type="number" id="quickAddVal" class="has-suffix" inputmode="decimal" min="0" step="any" placeholder="2.50" />
+              <span class="input-suffix">%</span>
+            </div>
+            <button type="button" id="btnQuickAdd" class="btn btn-gold">+ Add</button>
+          </div>
+
+          <!-- Multi-trade textarea (EMPTY BY DEFAULT) -->
+          <textarea id="tradeReturns" spellcheck="false" placeholder="e.g. -1.36, 4.19, -0.37, 6.88, 3.64, 4.52"></textarea>
+
+          <!-- Load Example & Clear -->
+          <div class="btn-row">
+            <button type="button" id="btnLoadExample" class="btn btn-gold">Load Example</button>
+            <button type="button" id="btnClear" class="btn btn-danger">Clear</button>
+          </div>
+
+          <!-- Interactive Trade Chips Strip -->
+          <div class="trade-chips" id="tradeChips" aria-label="Entered trades"></div>
+        </div>
+
+        <div class="divider"></div>
+
+        <!-- Active Leverages -->
+        <div class="field">
+          <div class="field-top">
+            <label class="field-label">Leverage Levels</label>
+            <span class="hint" id="levCountHint">5 active</span>
+          </div>
+          <div class="pill-wrap" id="leverageChips"></div>
+          <div class="custom-lev-row">
+            <div class="input-wrap">
+              <input type="number" id="customLevInput" class="has-suffix" inputmode="decimal" min="0.1" max="1000" step="any" placeholder="Custom leverage (e.g. 2, 7, 25)" />
+              <span class="input-suffix">x</span>
+            </div>
+            <button type="button" id="btnAddLev" class="btn">+ Add</button>
+          </div>
+        </div>
+
+        <!-- Position Sizing Mode -->
+        <div class="field">
+          <label class="field-label">Position Sizing Mode</label>
+          <div class="segmented" role="group" aria-label="Position Sizing Mode">
+            <button type="button" class="seg-btn active" id="modeCompound">Compound (Full Balance)</button>
+            <button type="button" class="seg-btn" id="modeFixed">Fixed Capital</button>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <!-- Binance Futures Fee Presets -->
+        <div class="field">
+          <div class="field-top">
+            <label class="field-label">Binance Futures Fee Preset</label>
+            <span class="hint gold" id="feePresetStatus">Maker 0.02% / side</span>
+          </div>
+          <div class="fee-presets" id="feePresets"></div>
+
+          <div class="fee-inputs-grid">
+            <div class="field">
+              <label class="field-label" for="entryFee" style="font-size:0.74rem;">Entry Fee (%)</label>
+              <div class="input-wrap">
+                <input type="number" id="entryFee" class="has-suffix" inputmode="decimal" value="0.02" min="0" max="10" step="0.001" />
+                <span class="input-suffix">%</span>
+              </div>
+            </div>
+            <div class="field">
+              <label class="field-label" for="exitFee" style="font-size:0.74rem;">Exit Fee (%)</label>
+              <div class="input-wrap">
+                <input type="number" id="exitFee" class="has-suffix" inputmode="decimal" value="0.02" min="0" max="10" step="0.001" />
+                <span class="input-suffix">%</span>
+              </div>
+            </div>
+          </div>
+
+          <p class="fee-note">
+            Binance USDⓈ-M Futures (USDT) regular/VIP 0 fees apply to <strong>notional position size</strong> (<span class="mono">Balance × Leverage</span>) on both open and close; USDC-M perpetuals may have different promotional maker fees.
+          </p>
+        </div>
+      </aside>
+
+      <!-- RIGHT PANEL: KPI, CHART, SUMMARY & TABLES -->
+      <section class="stack">
+        <!-- KPI Strip -->
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <span class="kpi-label">Start Capital</span>
+            <span class="kpi-val" id="kpiCapital">$100.00</span>
+            <span class="kpi-sub" id="kpiModeLabel">Compound mode</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Total Trades</span>
+            <span class="kpi-val" id="kpiTrades">0</span>
+            <span class="kpi-sub" id="kpiWinRate">Win rate: —</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Active Fee</span>
+            <span class="kpi-val gold" id="kpiFee">0.02% / side</span>
+            <span class="kpi-sub" id="kpiRoundTrip">0.04% round-trip</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Best Result</span>
+            <span class="kpi-val" id="kpiBest">—</span>
+            <span class="kpi-sub" id="kpiBestSub">Enter trades to calculate</span>
+          </div>
+        </div>
+
+        <!-- Sequence Risk Controls -->
+        <div class="card" style="padding:0.7rem 0.9rem;">
+          <div class="card-head" style="margin-bottom:0.45rem;">
+            <span class="card-title">Sequence Risk Order</span>
+            <span class="hint" id="seqHint">Original input order</span>
+          </div>
+          <div class="seq-bar" id="seqBar">
+            <button type="button" class="seq-btn active" data-seq="original">Original</button>
+            <button type="button" class="seq-btn" data-seq="worst">Worst First</button>
+            <button type="button" class="seq-btn" data-seq="best">Best First</button>
+            <button type="button" class="seq-btn" data-seq="reverse">Reverse</button>
+            <button type="button" class="seq-btn" data-seq="shuffle">Shuffle</button>
+          </div>
+        </div>
+
+        <!-- EMPTY STATE (Shown when no trades entered) -->
+        <div class="empty-state" id="emptyState">
+          <div class="empty-icon" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#F0B90B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+          </div>
+          <h3>Ready to Calculate</h3>
+          <p>Enter trade return percentages above using the quick-add thumb pad or paste comma-separated values. Binance Maker fees (<strong>0.02% / side</strong>) are enabled by default.</p>
+          <button type="button" class="btn btn-gold" id="btnEmptyExample">Load Example Data</button>
+        </div>
+
+        <!-- RESULTS AREA (Shown when >= 1 trade) -->
+        <div class="stack hidden" id="resultsArea">
+          <!-- Equity Curve Chart -->
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title">Equity Curve (After Fees)</span>
+              <div class="segmented" style="width:136px;">
+                <button type="button" class="seg-btn active" id="scaleLinear" style="min-height:32px;font-size:0.74rem;">Linear</button>
+                <button type="button" class="seg-btn" id="scaleLog" style="min-height:32px;font-size:0.74rem;">Log</button>
+              </div>
+            </div>
+            <div class="legend-row" id="chartLegend"></div>
+            <div class="chart-box" id="chartBox">
+              <canvas id="equityCanvas"></canvas>
+              <div class="chart-tooltip" id="chartTooltip"></div>
+            </div>
+          </div>
+
+          <!-- Summary Comparison (Cards / Table toggle) -->
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title">Summary Comparison</span>
+              <div class="segmented" style="width:144px;">
+                <button type="button" class="seg-btn active" id="sumViewCards" style="min-height:32px;font-size:0.74rem;">Cards</button>
+                <button type="button" class="seg-btn" id="sumViewTable" style="min-height:32px;font-size:0.74rem;">Table</button>
+              </div>
+            </div>
+
+            <div class="summary-cards-grid" id="summaryCardsGrid"></div>
+
+            <div class="table-wrap hidden" id="summaryTableWrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Leverage</th>
+                    <th>Ending Balance</th>
+                    <th>Net Profit</th>
+                    <th>Total %</th>
+                    <th>Fees Paid</th>
+                    <th>No Fee</th>
+                    <th>Fee Drag</th>
+                    <th>Max DD</th>
+                    <th>Lowest</th>
+                  </tr>
+                </thead>
+                <tbody id="summaryTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Trade-by-Trade Progression Table -->
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title">Trade-by-Trade Progression</span>
+              <div class="detail-controls">
+                <div class="segmented" style="width:210px;">
+                  <button type="button" class="seg-btn active" id="progAllBtn" style="min-height:32px;font-size:0.72rem;">All Leverages</button>
+                  <button type="button" class="seg-btn" id="progDetailBtn" style="min-height:32px;font-size:0.72rem;">Single Detail</button>
+                </div>
+                <select id="detailLevSelect" class="detail-select hidden" aria-label="Select leverage for detailed view"></select>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table id="progressionTable">
+                <thead id="progHead"></thead>
+                <tbody id="progBody"></tbody>
+                <tfoot id="progFoot"></tfoot>
+              </table>
+            </div>
+          </div>
+
+          <!-- Export & Share Utility Bar -->
+          <div class="card" style="padding:0.8rem 0.95rem;">
+            <div class="export-bar">
+              <span class="hint">Share or save your compounded results including Binance fee drag.</span>
+              <div class="btn-row" style="flex:0 0 auto;">
+                <button type="button" class="btn btn-compact" id="btnCopySummary">Copy Summary</button>
+                <button type="button" class="btn btn-gold btn-compact" id="btnExportCsv">Export CSV</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite">Copied!</div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =====================================================================
+      // CONSTANTS & PRESETS
+      // =====================================================================
+      const EXAMPLE_RETURNS = '-1.36, 4.19, -0.37, 6.88, 3.64, 4.52';
+      const DEFAULT_LEVERAGES = [1, 3, 5, 10, 12];
+      const PRESET_LEVERAGES = [1, 3, 5, 10, 12];
+
+      const FEE_PRESETS = [
+        { id: 'maker', label: 'Binance Maker (0.02%)', entry: 0.02, exit: 0.02 },
+        { id: 'maker_bnb', label: 'Maker + BNB (0.018%)', entry: 0.018, exit: 0.018 },
+        { id: 'taker', label: 'Binance Taker (0.05%)', entry: 0.05, exit: 0.05 },
+        { id: 'taker_bnb', label: 'Taker + BNB (0.045%)', entry: 0.045, exit: 0.045 },
+        { id: 'mixed', label: 'Maker / Taker (0.02/0.05%)', entry: 0.02, exit: 0.05 },
+        { id: 'none', label: 'No Fee (0%)', entry: 0, exit: 0 }
+      ];
+
+      const LINE_COLORS = [
+        '#38BDF8', // 1x Sky
+        '#0ECB81', // 3x Emerald
+        '#F0B90B', // 5x Binance Gold
+        '#A855F7', // 10x Purple
+        '#F6465D', // 12x Coral Red
+        '#2DD4BF', // Teal
+        '#FB923C', // Orange
+        '#E879F9', // Fuchsia
+        '#84CC16', // Lime
+        '#60A5FA'  // Blue
+      ];
+
+      // =====================================================================
+      // STATE
+      // =====================================================================
+      const state = {
+        capital: 100,
+        originalReturns: [],
+        activeReturns: [],
+        invalidTokens: [],
+        seqMode: 'original', // 'original' | 'worst' | 'best' | 'reverse' | 'shuffle'
+        availableLeverages: [...DEFAULT_LEVERAGES],
+        activeLeverages: [...DEFAULT_LEVERAGES],
+        mode: 'compound', // 'compound' | 'fixed'
+        entryFee: 0.02,
+        exitFee: 0.02,
+        quickSign: 1, // 1 or -1
+        chartScale: 'linear',
+        hiddenLines: new Set(),
+        summaryView: window.innerWidth < 640 ? 'cards' : 'table',
+        progView: 'all', // 'all' | 'detail'
+        detailLev: 10,
+        series: [],
+        hoverStep: null
+      };
+
+      // =====================================================================
+      // DOM ELEMENTS
+      // =====================================================================
+      const el = {
+        headerFeeText: document.getElementById('headerFeeText'),
+        startCapital: document.getElementById('startCapital'),
+        capitalHint: document.getElementById('capitalHint'),
+        signToggle: document.getElementById('signToggle'),
+        quickAddVal: document.getElementById('quickAddVal'),
+        btnQuickAdd: document.getElementById('btnQuickAdd'),
+        tradeReturns: document.getElementById('tradeReturns'),
+        parseStatus: document.getElementById('parseStatus'),
+        btnLoadExample: document.getElementById('btnLoadExample'),
+        btnEmptyExample: document.getElementById('btnEmptyExample'),
+        btnClear: document.getElementById('btnClear'),
+        tradeChips: document.getElementById('tradeChips'),
+        leverageChips: document.getElementById('leverageChips'),
+        levCountHint: document.getElementById('levCountHint'),
+        customLevInput: document.getElementById('customLevInput'),
+        btnAddLev: document.getElementById('btnAddLev'),
+        modeCompound: document.getElementById('modeCompound'),
+        modeFixed: document.getElementById('modeFixed'),
+        feePresets: document.getElementById('feePresets'),
+        feePresetStatus: document.getElementById('feePresetStatus'),
+        entryFee: document.getElementById('entryFee'),
+        exitFee: document.getElementById('exitFee'),
+        kpiCapital: document.getElementById('kpiCapital'),
+        kpiModeLabel: document.getElementById('kpiModeLabel'),
+        kpiTrades: document.getElementById('kpiTrades'),
+        kpiWinRate: document.getElementById('kpiWinRate'),
+        kpiFee: document.getElementById('kpiFee'),
+        kpiRoundTrip: document.getElementById('kpiRoundTrip'),
+        kpiBest: document.getElementById('kpiBest'),
+        kpiBestSub: document.getElementById('kpiBestSub'),
+        seqBar: document.getElementById('seqBar'),
+        seqHint: document.getElementById('seqHint'),
+        emptyState: document.getElementById('emptyState'),
+        resultsArea: document.getElementById('resultsArea'),
+        scaleLinear: document.getElementById('scaleLinear'),
+        scaleLog: document.getElementById('scaleLog'),
+        chartLegend: document.getElementById('chartLegend'),
+        chartBox: document.getElementById('chartBox'),
+        canvas: document.getElementById('equityCanvas'),
+        tooltip: document.getElementById('chartTooltip'),
+        sumViewCards: document.getElementById('sumViewCards'),
+        sumViewTable: document.getElementById('sumViewTable'),
+        summaryCardsGrid: document.getElementById('summaryCardsGrid'),
+        summaryTableWrap: document.getElementById('summaryTableWrap'),
+        summaryTableBody: document.getElementById('summaryTableBody'),
+        progAllBtn: document.getElementById('progAllBtn'),
+        progDetailBtn: document.getElementById('progDetailBtn'),
+        detailLevSelect: document.getElementById('detailLevSelect'),
+        progHead: document.getElementById('progHead'),
+        progBody: document.getElementById('progBody'),
+        progFoot: document.getElementById('progFoot'),
+        btnCopySummary: document.getElementById('btnCopySummary'),
+        btnExportCsv: document.getElementById('btnExportCsv'),
+        toast: document.getElementById('toast')
+      };
+
+      // =====================================================================
+      // HELPERS
+      // =====================================================================
+      function fmtMoney(val, showPlus = false) {
+        if (!Number.isFinite(val)) return '—';
+        const sign = val < 0 ? '-' : (showPlus && val > 0 ? '+' : '');
+        return sign + '$' + Math.abs(val).toLocaleString('en-US', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2
+        });
+      }
+
+      function fmtAxisMoney(val) {
+        const abs = Math.abs(val);
+        const sign = val < 0 ? '-' : '';
+        if (abs >= 1e9) return sign + '$' + (abs / 1e9).toFixed(1) + 'B';
+        if (abs >= 1e6) return sign + '$' + (abs / 1e6).toFixed(1) + 'M';
+        if (abs >= 1e3) return sign + '$' + (abs / 1e3).toFixed(1) + 'K';
+        if (abs >= 10) return sign + '$' + abs.toFixed(0);
+        return sign + '$' + abs.toFixed(2);
+      }
+
+      function fmtPct(val, showPlus = true) {
+        if (!Number.isFinite(val)) return '—';
+        const sign = val > 0 && showPlus ? '+' : '';
+        return sign + val.toFixed(2) + '%';
+      }
+
+      function fmtFee(val) {
+        const n = Number(val);
+        if (!Number.isFinite(n)) return '0%';
+        return Number(n.toFixed(4)) + '%';
+      }
+
+      function fmtLev(lev) {
+        return Number.isInteger(lev) ? lev + 'x' : Number(lev.toFixed(2)) + 'x';
+      }
+
+      function getColorForLev(lev, idx) {
+        const pIdx = PRESET_LEVERAGES.indexOf(lev);
+        if (pIdx !== -1) return LINE_COLORS[pIdx];
+        return LINE_COLORS[idx % LINE_COLORS.length];
+      }
+
+      let toastTimer = null;
+      function showToast(msg) {
+        el.toast.textContent = msg;
+        el.toast.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.toast.classList.remove('show'), 2200);
+      }
+
+      // Parse trade returns cleanly (comma, semicolon, space, newline; strips trailing %)
+      function parseReturns(raw) {
+        const tokens = raw.split(/[\s,;]+/).map(t => t.trim()).filter(Boolean);
+        const valid = [];
+        const invalid = [];
+        for (const tok of tokens) {
+          const clean = tok.replace(/%$/, '');
+          if (/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(clean)) {
+            const num = parseFloat(clean);
+            if (Number.isFinite(num)) {
+              valid.push(num);
+              continue;
+            }
+          }
+          invalid.push(tok);
+        }
+        return { valid, invalid };
+      }
+
+      function applySequenceOrder(returns, seqMode) {
+        const arr = [...returns];
+        if (seqMode === 'worst') return arr.sort((a, b) => a - b);
+        if (seqMode === 'best') return arr.sort((a, b) => b - a);
+        if (seqMode === 'reverse') return arr.reverse();
+        if (seqMode === 'shuffle') {
+          for (let i = arr.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [arr[i], arr[j]] = [arr[j], arr[i]];
+          }
+          return arr;
+        }
+        return arr; // original
+      }
+
+      // =====================================================================
+      // EXACT SIMULATION ENGINE
+      // Tracks BOTH net (with fees) and gross (no-fee baseline) simultaneously
+      // =====================================================================
+      function simulateLeverage(startCapital, returns, lev, mode, entryFeePct, exitFeePct) {
+        const entryRate = Math.max(0, entryFeePct) / 100;
+        const exitRate = Math.max(0, exitFeePct) / 100;
+
+        let bal = startCapital;
+        let balNoFee = startCapital;
+        let totalFees = 0;
+        let lowestBal = startCapital;
+        let peakBal = startCapital;
+        let maxDrawdownPct = 0;
+        let liquidated = false;
+        let liquidatedStep = null;
+
+        const steps = [{
+          step: 0,
+          pct: null,
+          notionalOpen: 0,
+          grossPnl: 0,
+          feeOpen: 0,
+          feeClose: 0,
+          tradeFee: 0,
+          netPnl: 0,
+          bal: startCapital,
+          balNoFee: startCapital,
+          liqHere: false,
+          postLiq: false
+        }];
+
+        for (let i = 0; i < returns.length; i++) {
+          const pct = returns[i];
+          const r = pct / 100;
+          const stepNum = i + 1;
+
+          // Gross baseline (no fees)
+          const grossMargin = mode === 'compound' ? balNoFee : startCapital;
+          balNoFee = Math.max(0, balNoFee + (grossMargin * lev * r));
+
+          if (liquidated || bal <= 0) {
+            steps.push({
+              step: stepNum,
+              pct,
+              notionalOpen: 0,
+              grossPnl: 0,
+              feeOpen: 0,
+              feeClose: 0,
+              tradeFee: 0,
+              netPnl: 0,
+              bal: 0,
+              balNoFee,
+              liqHere: false,
+              postLiq: true
+            });
+            continue;
+          }
+
+          const margin = mode === 'compound' ? bal : startCapital;
+          const notionalOpen = margin * lev;
+          const feeOpen = notionalOpen * entryRate;
+          const pnl = notionalOpen * r;
+          const notionalClose = Math.max(0, notionalOpen + pnl);
+          const feeClose = notionalClose * exitRate;
+          const tradeFee = feeOpen + feeClose;
+
+          const prevBal = bal;
+          let nextBal = bal + pnl - tradeFee;
+          let liqHere = false;
+
+          totalFees += tradeFee;
+
+          if (nextBal <= 0) {
+            nextBal = 0;
+            liquidated = true;
+            liquidatedStep = stepNum;
+            liqHere = true;
+          }
+
+          bal = nextBal;
+          if (bal > peakBal) peakBal = bal;
+          if (bal < lowestBal) lowestBal = bal;
+          const dd = peakBal > 0 ? ((peakBal - bal) / peakBal) * 100 : 0;
+          if (dd > maxDrawdownPct) maxDrawdownPct = dd;
+
+          steps.push({
+            step: stepNum,
+            pct,
+            notionalOpen,
+            grossPnl: pnl,
+            feeOpen,
+            feeClose,
+            tradeFee,
+            netPnl: bal - prevBal,
+            bal,
+            balNoFee,
+            liqHere,
+            postLiq: false
+          });
+        }
+
+        const netProfit = bal - startCapital;
+        const totalPct = startCapital > 0 ? (netProfit / startCapital) * 100 : 0;
+        const feeDrag = balNoFee - bal;
+
+        return {
+          lev,
+          label: fmtLev(lev),
+          steps,
+          endingBalance: bal,
+          endingNoFee: balNoFee,
+          netProfit,
+          totalPct,
+          totalFees,
+          feeDrag,
+          lowestBal,
+          peakBal,
+          maxDrawdownPct,
+          liquidated,
+          liquidatedStep
+        };
+      }
+
+      // =====================================================================
+      // RENDER PIPELINE
+      // =====================================================================
+      function recalculate(recomputeOrder = true) {
+        const capVal = parseFloat(el.startCapital.value);
+        if (!Number.isFinite(capVal) || capVal <= 0) {
+          state.capital = 0;
+          el.capitalHint.textContent = 'Enter > 0';
+          el.capitalHint.className = 'hint err';
+        } else {
+          state.capital = capVal;
+          el.capitalHint.textContent = 'USD / USDT';
+          el.capitalHint.className = 'hint';
+        }
+
+        const parsed = parseReturns(el.tradeReturns.value);
+        state.originalReturns = parsed.valid;
+        state.invalidTokens = parsed.invalid;
+
+        if (recomputeOrder) {
+          state.activeReturns = applySequenceOrder(state.originalReturns, state.seqMode);
+        }
+
+        // Parse hint
+        if (parsed.invalid.length > 0) {
+          el.parseStatus.textContent = `${parsed.valid.length} valid • ignored: ${parsed.invalid.slice(0, 2).join(', ')}`;
+          el.parseStatus.className = 'hint warn';
+        } else if (parsed.valid.length === 0) {
+          el.parseStatus.textContent = '0 trades';
+          el.parseStatus.className = 'hint';
+        } else {
+          el.parseStatus.textContent = `${parsed.valid.length} trade${parsed.valid.length === 1 ? '' : 's'}`;
+          el.parseStatus.className = 'hint ok';
+        }
+
+        // Fees clamped >= 0
+        state.entryFee = Math.max(0, parseFloat(el.entryFee.value) || 0);
+        state.exitFee = Math.max(0, parseFloat(el.exitFee.value) || 0);
+
+        updateFeeBadgeAndPresets();
+        renderTradeChips();
+        renderLeverageChips();
+
+        // Simulate active leverages
+        const sortedActive = [...state.activeLeverages].sort((a, b) => a - b);
+        state.series = sortedActive.map((lev, idx) => {
+          const sim = simulateLeverage(
+            state.capital,
+            state.activeReturns,
+            lev,
+            state.mode,
+            state.entryFee,
+            state.exitFee
+          );
+          sim.color = getColorForLev(lev, idx);
+          return sim;
+        });
+
+        updateKPIs();
+        syncSequenceButtons();
+
+        const hasData = state.activeReturns.length > 0 && state.capital > 0;
+        el.emptyState.classList.toggle('hidden', hasData);
+        el.resultsArea.classList.toggle('hidden', !hasData);
+
+        if (hasData) {
+          renderChartLegend();
+          drawChart();
+          renderSummaryView();
+          renderDetailSelect();
+          renderProgressionTable();
+        }
+      }
+
+      function updateFeeBadgeAndPresets() {
+        const same = Math.abs(state.entryFee - state.exitFee) < 1e-9;
+        const roundTrip = state.entryFee + state.exitFee;
+        const match = FEE_PRESETS.find(
+          p => Math.abs(p.entry - state.entryFee) < 1e-9 && Math.abs(p.exit - state.exitFee) < 1e-9
+        );
+
+        let badgeText = '';
+        if (match && match.id === 'maker') badgeText = 'Maker 0.02%';
+        else if (match && match.id === 'maker_bnb') badgeText = 'Maker+BNB 0.018%';
+        else if (match && match.id === 'taker') badgeText = 'Taker 0.05%';
+        else if (match && match.id === 'taker_bnb') badgeText = 'Taker+BNB 0.045%';
+        else if (match && match.id === 'mixed') badgeText = '0.02% / 0.05%';
+        else if (match && match.id === 'none') badgeText = 'No Fee (0%)';
+        else badgeText = `Custom ${fmtFee(state.entryFee)}/${fmtFee(state.exitFee)}`;
+
+        el.headerFeeText.textContent = badgeText;
+        el.feePresetStatus.textContent = same ? `${fmtFee(state.entryFee)} / side` : `${fmtFee(state.entryFee)} / ${fmtFee(state.exitFee)}`;
+        el.kpiFee.textContent = same ? `${fmtFee(state.entryFee)} / side` : `${fmtFee(state.entryFee)} / ${fmtFee(state.exitFee)}`;
+        el.kpiRoundTrip.textContent = `${fmtFee(roundTrip)} round-trip`;
+
+        // Render preset chips
+        el.feePresets.innerHTML = '';
+        FEE_PRESETS.forEach(p => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'fee-chip' + (match && match.id === p.id ? ' active' : '');
+          btn.textContent = p.label;
+          btn.addEventListener('click', () => {
+            el.entryFee.value = p.entry;
+            el.exitFee.value = p.exit;
+            recalculate(false);
+          });
+          el.feePresets.appendChild(btn);
+        });
+      }
+
+      function renderTradeChips() {
+        const rs = state.activeReturns;
+        el.tradeChips.innerHTML = '';
+        rs.forEach((val, idx) => {
+          const chip = document.createElement('span');
+          chip.className = 'trade-chip ' + (val >= 0 ? 'win' : 'loss');
+          chip.innerHTML = `<span class="idx">#${idx + 1}</span> ${fmtPct(val)} <button type="button" aria-label="Remove trade ${idx + 1}">×</button>`;
+          chip.querySelector('button').addEventListener('click', () => {
+            const next = [...state.activeReturns];
+            next.splice(idx, 1);
+            el.tradeReturns.value = next.join(', ');
+            state.seqMode = 'original';
+            recalculate(true);
+          });
+          el.tradeChips.appendChild(chip);
+        });
+      }
+
+      function renderLeverageChips() {
+        el.leverageChips.innerHTML = '';
+        el.levCountHint.textContent = `${state.activeLeverages.length} active`;
+        state.availableLeverages.forEach((lev, idx) => {
+          const isActive = state.activeLeverages.includes(lev);
+          const isCustom = !PRESET_LEVERAGES.includes(lev);
+          const color = getColorForLev(lev, idx);
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'lev-chip' + (isActive ? ' active' : '');
+          btn.style.setProperty('--chip-color', color);
+          btn.innerHTML = `<span class="dot" style="background:${color};"></span>${fmtLev(lev)}${isCustom ? '<span class="lev-remove" aria-label="Remove custom leverage">×</span>' : ''}`;
+
+          btn.addEventListener('click', (e) => {
+            if (isCustom && e.target.classList.contains('lev-remove')) {
+              e.stopPropagation();
+              if (state.activeLeverages.length === 1 && state.activeLeverages[0] === lev) {
+                showToast('Keep at least one active leverage');
+                return;
+              }
+              state.availableLeverages = state.availableLeverages.filter(v => v !== lev);
+              state.activeLeverages = state.activeLeverages.filter(v => v !== lev);
+              recalculate(false);
+              return;
+            }
+            if (isActive) {
+              if (state.activeLeverages.length <= 1) {
+                showToast('Keep at least one active leverage');
+                return;
+              }
+              state.activeLeverages = state.activeLeverages.filter(v => v !== lev);
+            } else {
+              state.activeLeverages.push(lev);
+            }
+            recalculate(false);
+          });
+          el.leverageChips.appendChild(btn);
+        });
+      }
+
+      function updateKPIs() {
+        el.kpiCapital.textContent = fmtMoney(state.capital);
+        el.kpiModeLabel.textContent = state.mode === 'compound' ? 'Compound mode' : 'Fixed capital';
+
+        const n = state.activeReturns.length;
+        el.kpiTrades.textContent = n;
+        if (n === 0) {
+          el.kpiWinRate.textContent = 'Win rate: —';
+          el.kpiBest.textContent = '—';
+          el.kpiBest.className = 'kpi-val';
+          el.kpiBestSub.textContent = 'Enter trades to calculate';
+          return;
+        }
+
+        const wins = state.activeReturns.filter(r => r > 0).length;
+        el.kpiWinRate.textContent = `Win rate: ${((wins / n) * 100).toFixed(1)}% (${wins}/${n})`;
+
+        const best = state.series.reduce((a, b) => (b.endingBalance > a.endingBalance ? b : a), state.series[0]);
+        el.kpiBest.textContent = fmtMoney(best.endingBalance);
+        el.kpiBest.className = 'kpi-val ' + (best.netProfit >= 0 ? 'gain' : 'loss');
+        el.kpiBestSub.textContent = best.liquidated ? `${best.label} • Liquidated` : `${best.label} (${fmtPct(best.totalPct)})`;
+      }
+
+      function syncSequenceButtons() {
+        const disabled = state.originalReturns.length < 2;
+        el.seqBar.querySelectorAll('.seq-btn').forEach(btn => {
+          btn.disabled = disabled && btn.dataset.seq !== 'original';
+          btn.classList.toggle('active', btn.dataset.seq === state.seqMode);
+        });
+        const labels = {
+          original: 'Original input order',
+          worst: 'Losses sorted first (stress test)',
+          best: 'Wins sorted first',
+          reverse: 'Reversed trade order',
+          shuffle: 'Randomized sequence'
+        };
+        el.seqHint.textContent = labels[state.seqMode] || 'Original order';
+      }
+
+      // =====================================================================
+      // EQUITY CURVE CHART (Pure Canvas, DPR-scaled, touch/pointer friendly)
+      // =====================================================================
+      function renderChartLegend() {
+        el.chartLegend.innerHTML = '';
+        state.series.forEach(s => {
+          const isHidden = state.hiddenLines.has(s.lev);
+          const pill = document.createElement('button');
+          pill.type = 'button';
+          pill.className = 'legend-pill' + (isHidden ? ' hidden-line' : '');
+          pill.innerHTML = `<span class="dot" style="background:${s.color};"></span>${s.label}`;
+          pill.addEventListener('click', () => {
+            if (state.hiddenLines.has(s.lev)) state.hiddenLines.delete(s.lev);
+            else state.hiddenLines.add(s.lev);
+            renderChartLegend();
+            drawChart();
+          });
+          el.chartLegend.appendChild(pill);
+        });
+      }
+
+      function drawChart() {
+        const canvas = el.canvas;
+        const rect = el.chartBox.getBoundingClientRect();
+        const w = Math.max(240, Math.floor(rect.width));
+        const h = Math.max(200, Math.floor(rect.height));
+        const dpr = window.devicePixelRatio || 1;
+
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+        canvas.style.width = w + 'px';
+        canvas.style.height = h + 'px';
+
+        const ctx = canvas.getContext('2d');
+        ctx.scale(dpr, dpr);
+        ctx.clearRect(0, 0, w, h);
+
+        const pad = { top: 18, right: 16, bottom: 30, left: w < 420 ? 54 : 64 };
+        const plotW = w - pad.left - pad.right;
+        const plotH = h - pad.top - pad.bottom;
+
+        const vis = state.series.filter(s => !state.hiddenLines.has(s.lev));
+        const stepsCount = state.activeReturns.length;
+
+        if (vis.length === 0 || stepsCount === 0) return;
+
+        const isLog = state.chartScale === 'log';
+        let yMin = state.capital;
+        let yMax = state.capital;
+
+        for (const s of vis) {
+          for (const st of s.steps) {
+            if (isLog) {
+              if (st.bal > 0) {
+                if (st.bal < yMin) yMin = st.bal;
+                if (st.bal > yMax) yMax = st.bal;
+              }
+            } else {
+              if (st.bal < yMin) yMin = st.bal;
+              if (st.bal > yMax) yMax = st.bal;
+            }
+          }
+        }
+
+        if (isLog) {
+          yMin = Math.max(0.01, yMin * 0.85);
+          yMax = Math.max(yMin * 1.4, yMax * 1.15);
+        } else {
+          if (yMin === yMax) {
+            yMin = Math.max(0, yMin * 0.85);
+            yMax = yMax * 1.15 || 100;
+          } else {
+            const span = yMax - yMin;
+            yMin = Math.max(0, yMin - span * 0.08);
+            yMax = yMax + span * 0.1;
+          }
+        }
+
+        const xFor = step => pad.left + (step / stepsCount) * plotW;
+        const yFor = val => {
+          if (isLog) {
+            const c = Math.max(yMin, val);
+            const t = (Math.log10(c) - Math.log10(yMin)) / (Math.log10(yMax) - Math.log10(yMin));
+            return pad.top + plotH - t * plotH;
+          }
+          return pad.top + plotH - ((val - yMin) / (yMax - yMin)) * plotH;
+        };
+
+        // Y grid + labels
+        ctx.font = '11px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        for (let i = 0; i <= 4; i++) {
+          const f = i / 4;
+          const val = isLog
+            ? Math.pow(10, Math.log10(yMin) + f * (Math.log10(yMax) - Math.log10(yMin)))
+            : yMin + f * (yMax - yMin);
+          const y = pad.top + plotH - f * plotH;
+          ctx.strokeStyle = 'rgba(43, 49, 57, 0.9)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(pad.left, y);
+          ctx.lineTo(w - pad.right, y);
+          ctx.stroke();
+
+          ctx.fillStyle = '#848E9C';
+          ctx.fillText(fmtAxisMoney(val), pad.left - 7, y);
+        }
+
+        // X labels
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        const stride = Math.max(1, Math.ceil((stepsCount + 1) / (w < 460 ? 5 : 10)));
+        for (let i = 0; i <= stepsCount; i += stride) {
+          ctx.fillStyle = '#848E9C';
+          ctx.fillText(i === 0 ? 'Start' : `#${i}`, xFor(i), h - pad.bottom + 8);
+        }
+        if (stepsCount % stride !== 0) {
+          ctx.fillStyle = '#848E9C';
+          ctx.fillText(`#${stepsCount}`, xFor(stepsCount), h - pad.bottom + 8);
+        }
+
+        // Starting capital reference line
+        const baseY = yFor(state.capital);
+        if (baseY >= pad.top && baseY <= pad.top + plotH) {
+          ctx.save();
+          ctx.setLineDash([5, 5]);
+          ctx.strokeStyle = 'rgba(132, 142, 156, 0.6)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(pad.left, baseY);
+          ctx.lineTo(w - pad.right, baseY);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Lines
+        for (const s of vis) {
+          ctx.strokeStyle = s.color;
+          ctx.lineWidth = 2.3;
+          ctx.lineJoin = 'round';
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          s.steps.forEach((st, idx) => {
+            const x = xFor(st.step);
+            const y = yFor(st.bal);
+            if (idx === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+
+          // Liquidation / End dots
+          s.steps.forEach(st => {
+            if (st.liqHere) {
+              ctx.fillStyle = '#F6465D';
+              ctx.strokeStyle = '#0B0E11';
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.arc(xFor(st.step), yFor(st.bal), 5.2, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+            } else if (st.step === stepsCount && stepsCount <= 30) {
+              ctx.fillStyle = s.color;
+              ctx.strokeStyle = '#0B0E11';
+              ctx.lineWidth = 1.5;
+              ctx.beginPath();
+              ctx.arc(xFor(st.step), yFor(st.bal), 3.6, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+            }
+          });
+        }
+
+        // Active crosshair
+        if (state.hoverStep !== null && state.hoverStep >= 0 && state.hoverStep <= stepsCount) {
+          const hx = xFor(state.hoverStep);
+          ctx.save();
+          ctx.setLineDash([3, 3]);
+          ctx.strokeStyle = 'rgba(240, 185, 11, 0.55)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(hx, pad.top);
+          ctx.lineTo(hx, pad.top + plotH);
+          ctx.stroke();
+          ctx.restore();
+
+          for (const s of vis) {
+            const st = s.steps[state.hoverStep];
+            ctx.fillStyle = st.liqHere || st.postLiq ? '#F6465D' : s.color;
+            ctx.strokeStyle = '#0B0E11';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(hx, yFor(st.bal), 4.6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+      }
+
+      function handlePointerMove(e) {
+        const rect = el.canvas.getBoundingClientRect();
+        const padLeft = rect.width < 420 ? 54 : 64;
+        const padRight = 16;
+        const plotW = rect.width - padLeft - padRight;
+        const stepsCount = state.activeReturns.length;
+        if (stepsCount === 0) return;
+
+        const relX = e.clientX - rect.left;
+        if (relX < padLeft - 10 || relX > rect.width - padRight + 10) {
+          clearHover();
+          return;
+        }
+        const ratio = Math.max(0, Math.min(1, (relX - padLeft) / Math.max(1, plotW)));
+        const step = Math.round(ratio * stepsCount);
+        state.hoverStep = step;
+        drawChart();
+
+        const vis = state.series.filter(s => !state.hiddenLines.has(s.lev));
+        if (vis.length === 0) return;
+
+        const baseRet = step === 0 ? null : state.activeReturns[step - 1];
+        el.tooltip.innerHTML = `
+          <div class="tt-head">
+            <span>${step === 0 ? 'Start' : 'Trade #' + step}</span>
+            <span class="${baseRet === null ? 'muted' : (baseRet >= 0 ? 'gain' : 'loss')}">${baseRet === null ? 'Initial' : fmtPct(baseRet)}</span>
+          </div>
+          ${vis.map(s => {
+            const st = s.steps[step];
+            const val = st.liqHere || st.postLiq
+              ? '<span class="loss">$0.00 (LIQ)</span>'
+              : `<span>${fmtMoney(st.bal)}</span>`;
+            return `<div class="tt-row"><span style="display:inline-flex;align-items:center;gap:0.35rem;color:#848E9C;"><span class="dot" style="background:${s.color};"></span>${s.label}</span>${val}</div>`;
+          }).join('')}
+        `;
+        el.tooltip.classList.add('show');
+
+        const ttW = el.tooltip.offsetWidth || 170;
+        const ttH = el.tooltip.offsetHeight || 110;
+        let left = relX + 12;
+        if (left + ttW > rect.width - 6) left = relX - ttW - 12;
+        let top = Math.max(6, Math.min(rect.height - ttH - 6, (e.clientY - rect.top) - ttH / 2));
+        el.tooltip.style.left = Math.max(6, left) + 'px';
+        el.tooltip.style.top = top + 'px';
+      }
+
+      function clearHover() {
+        if (state.hoverStep !== null) {
+          state.hoverStep = null;
+          drawChart();
+        }
+        el.tooltip.classList.remove('show');
+      }
+
+      el.canvas.addEventListener('pointerdown', handlePointerMove);
+      el.canvas.addEventListener('pointermove', handlePointerMove);
+      el.canvas.addEventListener('pointerup', () => setTimeout(clearHover, 1600));
+      el.canvas.addEventListener('pointerleave', clearHover);
+
+      if (typeof ResizeObserver !== 'undefined') {
+        const ro = new ResizeObserver(() => {
+          if (state.activeReturns.length > 0) drawChart();
+        });
+        ro.observe(el.chartBox);
+      } else {
+        window.addEventListener('resize', () => {
+          if (state.activeReturns.length > 0) drawChart();
+        });
+      }
+
+      // =====================================================================
+      // SUMMARY COMPARISON (Cards & Table)
+      // =====================================================================
+      function renderSummaryView() {
+        const isCards = state.summaryView === 'cards';
+        el.sumViewCards.classList.toggle('active', isCards);
+        el.sumViewTable.classList.toggle('active', !isCards);
+        el.summaryCardsGrid.classList.toggle('hidden', !isCards);
+        el.summaryTableWrap.classList.toggle('hidden', isCards);
+
+        // Cards
+        el.summaryCardsGrid.innerHTML = state.series.map(s => {
+          const isGain = s.netProfit >= 0;
+          const cls = isGain ? 'gain' : 'loss';
+          return `
+            <div class="sum-card ${s.liquidated ? 'liq' : ''}" style="--accent:${s.color};">
+              <div class="sum-card-top">
+                <span class="lev-tag"><span class="dot" style="background:${s.color};"></span>${s.label}</span>
+                ${s.liquidated
+                  ? `<span class="pct-pill loss">LIQ #${s.liquidatedStep}</span>`
+                  : `<span class="pct-pill ${cls}">${fmtPct(s.totalPct)}</span>`}
+              </div>
+              <div class="sum-bal ${s.liquidated ? 'loss' : ''}">${fmtMoney(s.endingBalance)}</div>
+              <div class="sum-sub ${cls}">${fmtMoney(s.netProfit, true)} net</div>
+              <div class="sum-metrics">
+                <div class="sm-item"><span class="sm-k">Fees Paid</span><span class="sm-v gold">${fmtMoney(s.totalFees)}</span></div>
+                <div class="sm-item"><span class="sm-k">No Fee Bal</span><span class="sm-v">${fmtMoney(s.endingNoFee)}</span></div>
+                <div class="sm-item"><span class="sm-k">Fee Drag</span><span class="sm-v loss">-${fmtMoney(s.feeDrag)}</span></div>
+                <div class="sm-item"><span class="sm-k">Max DD / Low</span><span class="sm-v">-${s.maxDrawdownPct.toFixed(1)}% / ${fmtMoney(s.lowestBal)}</span></div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        // Table
+        el.summaryTableBody.innerHTML = state.series.map(s => {
+          const cls = s.netProfit >= 0 ? 'gain' : 'loss';
+          return `
+            <tr>
+              <td><span class="lev-tag"><span class="dot" style="background:${s.color};"></span>${s.label}</span></td>
+              <td class="${s.liquidated ? 'liq-cell' : ''}">${fmtMoney(s.endingBalance)}${s.liquidated ? '<span class="liq-badge">LIQ</span>' : ''}</td>
+              <td class="${cls}">${fmtMoney(s.netProfit, true)}</td>
+              <td class="${cls}">${s.liquidated ? '-100.00%' : fmtPct(s.totalPct)}</td>
+              <td class="gold">${fmtMoney(s.totalFees)}</td>
+              <td class="muted">${fmtMoney(s.endingNoFee)}</td>
+              <td class="loss">-${fmtMoney(s.feeDrag)}</td>
+              <td class="loss">-${s.maxDrawdownPct.toFixed(2)}%</td>
+              <td>${fmtMoney(s.lowestBal)}</td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      // =====================================================================
+      // TRADE-BY-TRADE PROGRESSION TABLE (All Leverages / Single Detail)
+      // =====================================================================
+      function renderDetailSelect() {
+        const currentExists = state.activeLeverages.includes(state.detailLev);
+        if (!currentExists && state.activeLeverages.length > 0) {
+          state.detailLev = state.activeLeverages[state.activeLeverages.length - 1];
+        }
+        el.detailLevSelect.innerHTML = state.series.map(s =>
+          `<option value="${s.lev}" ${s.lev === state.detailLev ? 'selected' : ''}>${s.label}</option>`
+        ).join('');
+      }
+
+      function renderProgressionTable() {
+        const isAll = state.progView === 'all';
+        el.progAllBtn.classList.toggle('active', isAll);
+        el.progDetailBtn.classList.toggle('active', !isAll);
+        el.detailLevSelect.classList.toggle('hidden', isAll);
+
+        if (isAll) {
+          el.progHead.innerHTML = `
+            <tr>
+              <th>Step</th>
+              <th>Trade %</th>
+              ${state.series.map(s => `<th><span style="display:inline-flex;align-items:center;gap:0.32rem;"><span class="dot" style="background:${s.color};"></span>${s.label}</span></th>`).join('')}
+            </tr>
+          `;
+          const rows = [];
+          for (let i = 0; i <= state.activeReturns.length; i++) {
+            const pct = i === 0 ? null : state.activeReturns[i - 1];
+            const pctHtml = pct === null
+              ? '<span class="muted">—</span>'
+              : `<span class="${pct >= 0 ? 'gain' : 'loss'}">${fmtPct(pct)}</span>`;
+            const cells = state.series.map(s => {
+              const st = s.steps[i];
+              if (st.liqHere) return `<td class="liq-cell">$0.00<span class="liq-badge">LIQ</span></td>`;
+              if (st.postLiq) return `<td class="liq-cell">$0.00</td>`;
+              return `<td>${fmtMoney(st.bal)}</td>`;
+            }).join('');
+            rows.push(`<tr><td>${i === 0 ? 'Start' : '#' + i}</td><td>${pctHtml}</td>${cells}</tr>`);
+          }
+          el.progBody.innerHTML = rows.join('');
+          el.progFoot.innerHTML = `
+            <tr>
+              <td>Final</td>
+              <td class="muted">Net</td>
+              ${state.series.map(s => `<td class="${s.netProfit >= 0 ? 'gain' : 'loss'}">${fmtMoney(s.endingBalance)}</td>`).join('')}
+            </tr>
+          `;
+        } else {
+          const s = state.series.find(x => x.lev === state.detailLev) || state.series[0];
+          if (!s) return;
+          el.progHead.innerHTML = `
+            <tr>
+              <th>Step</th>
+              <th>Trade %</th>
+              <th>Open Notional</th>
+              <th>Gross PnL</th>
+              <th>Entry Fee</th>
+              <th>Exit Fee</th>
+              <th>Total Fee</th>
+              <th>Net PnL</th>
+              <th>Balance</th>
+            </tr>
+          `;
+          el.progBody.innerHTML = s.steps.map(st => {
+            if (st.step === 0) {
+              return `<tr><td>Start</td><td class="muted">—</td><td class="muted">—</td><td class="muted">—</td><td class="muted">—</td><td class="muted">—</td><td class="muted">—</td><td class="muted">—</td><td>${fmtMoney(st.bal)}</td></tr>`;
+            }
+            const pctCls = st.pct >= 0 ? 'gain' : 'loss';
+            const gCls = st.grossPnl >= 0 ? 'gain' : 'loss';
+            const nCls = st.netPnl >= 0 ? 'gain' : 'loss';
+            return `
+              <tr>
+                <td>#${st.step}</td>
+                <td class="${pctCls}">${fmtPct(st.pct)}</td>
+                <td>${fmtMoney(st.notionalOpen)}</td>
+                <td class="${gCls}">${fmtMoney(st.grossPnl, true)}</td>
+                <td class="gold">${fmtMoney(st.feeOpen)}</td>
+                <td class="gold">${fmtMoney(st.feeClose)}</td>
+                <td class="gold">${fmtMoney(st.tradeFee)}</td>
+                <td class="${nCls}">${fmtMoney(st.netPnl, true)}</td>
+                <td class="${st.liqHere || st.postLiq ? 'liq-cell' : ''}">${fmtMoney(st.bal)}${st.liqHere ? '<span class="liq-badge">LIQ</span>' : ''}</td>
+              </tr>
+            `;
+          }).join('');
+          el.progFoot.innerHTML = `
+            <tr>
+              <td>Total</td>
+              <td class="muted">${s.label}</td>
+              <td class="muted">—</td>
+              <td class="muted">—</td>
+              <td class="muted">—</td>
+              <td class="muted">—</td>
+              <td class="gold">${fmtMoney(s.totalFees)}</td>
+              <td class="${s.netProfit >= 0 ? 'gain' : 'loss'}">${fmtMoney(s.netProfit, true)}</td>
+              <td>${fmtMoney(s.endingBalance)}</td>
+            </tr>
+          `;
+        }
+      }
+
+      // =====================================================================
+      // EXPORT & COPY
+      // =====================================================================
+      function copySummary() {
+        if (state.activeReturns.length === 0) {
+          showToast('Enter trades first');
+          return;
+        }
+        const lines = [
+          `Trade Return & Leverage Calculator`,
+          `Start Capital: ${fmtMoney(state.capital)} | Mode: ${state.mode === 'compound' ? 'Compound' : 'Fixed Capital'}`,
+          `Fees: Entry ${fmtFee(state.entryFee)} / Exit ${fmtFee(state.exitFee)} (on notional)`,
+          `Trades (${state.activeReturns.length}): ${state.activeReturns.map(v => fmtPct(v)).join(', ')}`,
+          ``,
+          `Results:`
+        ];
+        state.series.forEach(s => {
+          lines.push(
+            `${s.label}: ${fmtMoney(s.endingBalance)} (${s.liquidated ? 'LIQ' : fmtPct(s.totalPct)}) | Fees: ${fmtMoney(s.totalFees)} | No-Fee: ${fmtMoney(s.endingNoFee)} | Drag: -${fmtMoney(s.feeDrag)}`
+          );
+        });
+        const text = lines.join('\n');
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast('Summary copied!');
+        } catch {
+          showToast('Copy failed');
+        }
+        document.body.removeChild(ta);
+      }
+
+      function exportCsv() {
+        if (state.activeReturns.length === 0) {
+          showToast('Enter trades first');
+          return;
+        }
+        const headers = ['Step', 'Trade %'];
+        state.series.forEach(s => {
+          headers.push(`${s.label} Balance`, `${s.label} Trade Fee`, `${s.label} No-Fee Balance`);
+        });
+        const rows = [headers];
+        for (let i = 0; i <= state.activeReturns.length; i++) {
+          const row = [i === 0 ? 'Start' : String(i), i === 0 ? '' : state.activeReturns[i - 1].toFixed(2)];
+          state.series.forEach(s => {
+            const st = s.steps[i];
+            row.push(st.bal.toFixed(2), st.tradeFee.toFixed(4), st.balNoFee.toFixed(2));
+          });
+          rows.push(row);
+        }
+        const csv = rows.map(r => r.join(',')).join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `trade-leverage-fees-${new Date().toISOString().slice(0, 10)}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('CSV exported!');
+      }
+
+      // =====================================================================
+      // EVENT LISTENERS
+      // =====================================================================
+      el.startCapital.addEventListener('input', () => recalculate(false));
+      el.tradeReturns.addEventListener('input', () => {
+        state.seqMode = 'original';
+        recalculate(true);
+      });
+
+      // Quick Add Sign Toggle
+      el.signToggle.addEventListener('click', () => {
+        state.quickSign *= -1;
+        el.signToggle.textContent = state.quickSign > 0 ? '+' : '−';
+        el.signToggle.classList.toggle('negative', state.quickSign < 0);
+        el.quickAddVal.focus();
+      });
+
+      function doQuickAdd() {
+        const raw = parseFloat(el.quickAddVal.value);
+        if (!Number.isFinite(raw)) return;
+        const val = Math.abs(raw) * state.quickSign;
+        const cur = el.tradeReturns.value.trim();
+        el.tradeReturns.value = cur ? `${cur}, ${val}` : String(val);
+        el.quickAddVal.value = '';
+        state.seqMode = 'original';
+        recalculate(true);
+      }
+      el.btnQuickAdd.addEventListener('click', doQuickAdd);
+      el.quickAddVal.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); doQuickAdd(); }
+      });
+
+      // Load Example & Clear
+      function loadExample() {
+        el.tradeReturns.value = EXAMPLE_RETURNS;
+        state.seqMode = 'original';
+        recalculate(true);
+        showToast('Example loaded');
+      }
+      el.btnLoadExample.addEventListener('click', loadExample);
+      el.btnEmptyExample.addEventListener('click', loadExample);
+
+      el.btnClear.addEventListener('click', () => {
+        el.tradeReturns.value = '';
+        state.seqMode = 'original';
+        recalculate(true);
+      });
+
+      // Custom Leverage
+      function addCustomLeverage() {
+        const val = parseFloat(el.customLevInput.value);
+        if (!Number.isFinite(val) || val <= 0 || val > 1000) {
+          showToast('Enter leverage between 0.1 and 1000');
+          return;
+        }
+        const lev = Math.round(val * 100) / 100;
+        if (!state.availableLeverages.includes(lev)) {
+          state.availableLeverages.push(lev);
+          state.availableLeverages.sort((a, b) => a - b);
+        }
+        if (!state.activeLeverages.includes(lev)) {
+          state.activeLeverages.push(lev);
+        }
+        el.customLevInput.value = '';
+        recalculate(false);
+      }
+      el.btnAddLev.addEventListener('click', addCustomLeverage);
+      el.customLevInput.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); addCustomLeverage(); }
+      });
+
+      // Mode Toggle
+      el.modeCompound.addEventListener('click', () => {
+        state.mode = 'compound';
+        el.modeCompound.classList.add('active');
+        el.modeFixed.classList.remove('active');
+        recalculate(false);
+      });
+      el.modeFixed.addEventListener('click', () => {
+        state.mode = 'fixed';
+        el.modeFixed.classList.add('active');
+        el.modeCompound.classList.remove('active');
+        recalculate(false);
+      });
+
+      // Fee inputs
+      el.entryFee.addEventListener('input', () => recalculate(false));
+      el.exitFee.addEventListener('input', () => recalculate(false));
+
+      // Sequence Risk buttons
+      el.seqBar.querySelectorAll('.seq-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.seqMode = btn.dataset.seq;
+          recalculate(true);
+        });
+      });
+
+      // Chart scale
+      el.scaleLinear.addEventListener('click', () => {
+        state.chartScale = 'linear';
+        el.scaleLinear.classList.add('active');
+        el.scaleLog.classList.remove('active');
+        drawChart();
+      });
+      el.scaleLog.addEventListener('click', () => {
+        state.chartScale = 'log';
+        el.scaleLog.classList.add('active');
+        el.scaleLinear.classList.remove('active');
+        drawChart();
+      });
+
+      // Summary view toggle
+      el.sumViewCards.addEventListener('click', () => {
+        state.summaryView = 'cards';
+        renderSummaryView();
+      });
+      el.sumViewTable.addEventListener('click', () => {
+        state.summaryView = 'table';
+        renderSummaryView();
+      });
+
+      // Progression view toggle
+      el.progAllBtn.addEventListener('click', () => {
+        state.progView = 'all';
+        renderProgressionTable();
+      });
+      el.progDetailBtn.addEventListener('click', () => {
+        state.progView = 'detail';
+        renderProgressionTable();
+      });
+      el.detailLevSelect.addEventListener('change', () => {
+        state.detailLev = parseFloat(el.detailLevSelect.value);
+        renderProgressionTable();
+      });
+
+      // Export / Copy
+      el.btnCopySummary.addEventListener('click', copySummary);
+      el.btnExportCsv.addEventListener('click', exportCsv);
+
+      // Initial render (EMPTY trade returns, Binance Maker 0.02% default)
+      recalculate(true);
+    })();
+  </script>
+</body>
+</html>
